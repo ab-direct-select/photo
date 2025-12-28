@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>快速圖片上傳工具</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 50px auto;
+            padding: 20px;
+        }
+        #dropZone {
+            border: 3px dashed #ccc;
+            border-radius: 10px;
+            padding: 50px;
+            text-align: center;
+            margin: 20px 0;
+            background: #f9f9f9;
+        }
+        #dropZone.highlight {
+            border-color: #4285f4;
+            background: #e3f2fd;
+        }
+        #linkOutput {
+            margin-top: 20px;
+            padding: 15px;
+            background: #f5f5f5;
+            border-radius: 5px;
+            font-family: monospace;
+            word-break: break-all;
+        }
+        .button {
+            background: #4285f4;
+            color: white;
+            padding: 10px 20px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            margin: 5px;
+        }
+        .button:hover {
+            background: #357abd;
+        }
+        #imagePreview {
+            max-width: 100%;
+            margin-top: 20px;
+        }
+    </style>
+</head>
+<body>
+    <h1>快速圖片上傳工具</h1>
+    
+    <div id="dropZone">
+        <p>拖放圖片到這裡，或點擊選擇檔案</p>
+        <input type="file" id="fileInput" accept="image/*" multiple style="display:none">
+        <button class="button" onclick="document.getElementById('fileInput').click()">選擇圖片</button>
+        <p style="color: #666; font-size: 14px;">支援截圖直接貼上 (Ctrl+V)</p>
+    </div>
+
+    <div id="results"></div>
+
+    <script>
+        const SCRIPT_URL = '你的 Google Apps Script 網址';
+        const dropZone = document.getElementById('dropZone');
+        const fileInput = document.getElementById('fileInput');
+        const results = document.getElementById('results');
+
+        // 拖放功能
+        dropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropZone.classList.add('highlight');
+        });
+
+        dropZone.addEventListener('dragleave', () => {
+            dropZone.classList.remove('highlight');
+        });
+
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('highlight');
+            handleFiles(e.dataTransfer.files);
+        });
+
+        // 檔案選擇
+        fileInput.addEventListener('change', (e) => {
+            handleFiles(e.target.files);
+        });
+
+        // 貼上截圖
+        document.addEventListener('paste', (e) => {
+            const items = e.clipboardData.items;
+            for (let item of items) {
+                if (item.type.indexOf('image') !== -1) {
+                    const file = item.getAsFile();
+                    handleFiles([file]);
+                }
+            }
+        });
+
+        async function handleFiles(files) {
+            for (let file of files) {
+                await uploadImage(file);
+            }
+        }
+
+        async function uploadImage(file) {
+            const reader = new FileReader();
+            
+            reader.onload = async function(e) {
+                const base64 = e.target.result.split(',')[1];
+                const resultDiv = document.createElement('div');
+                resultDiv.style.cssText = 'margin: 20px 0; padding: 15px; border: 1px solid #ddd; border-radius: 5px;';
+                resultDiv.innerHTML = `
+                    <p>上傳中... ${file.name}</p>
+                    <img src="${e.target.result}" style="max-width: 200px;">
+                `;
+                results.appendChild(resultDiv);
+
+                try {
+                    const response = await fetch(SCRIPT_URL, {
+                        method: 'POST',
+                        body: JSON.stringify({
+                            image: base64,
+                            filename: file.name
+                        })
+                    });
+
+                    const data = await response.json();
+                    
+                    if (data.url) {
+                        resultDiv.innerHTML = `
+                            <img src="${data.url}" style="max-width: 200px;">
+                            <div style="margin-top: 10px;">
+                                <strong>圖片連結:</strong>
+                                <input type="text" value="${data.url}" readonly style="width: 100%; padding: 5px; margin: 5px 0;">
+                                <button class="button" onclick="copyToClipboard('${data.url}')">複製連結</button>
+                                <button class="button" onclick="copyToClipboard('<img src=&quot;${data.url}&quot; alt=&quot;${file.name}&quot;>')">複製 HTML</button>
+                            </div>
+                        `;
+                    }
+                } catch (error) {
+                    resultDiv.innerHTML += `<p style="color: red;">上傳失敗: ${error.message}</p>`;
+                }
+            };
+
+            reader.readAsDataURL(file);
+        }
+
+        function copyToClipboard(text) {
+            navigator.clipboard.writeText(text).then(() => {
+                alert('已複製到剪貼簿！');
+            });
+        }
+    </script>
+</body>
+</html>
